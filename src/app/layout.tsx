@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import AuthProvider from "@/components/AuthProvider";
 
 export const metadata: Metadata = {
   title: "JRPOS - ระบบขายหน้าร้าน",
@@ -13,7 +14,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="th">
-      <body className="bg-gray-100 antialiased">{children}</body>
+      <body className="bg-gray-100 antialiased">
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

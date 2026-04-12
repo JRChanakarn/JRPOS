@@ -10,8 +10,14 @@ import VariantModal from "@/components/pos/VariantModal";
 import ManualEntryModal from "@/components/pos/ManualEntryModal";
 import Cart from "@/components/pos/Cart";
 import PaymentModal from "@/components/pos/PaymentModal";
+import ReceiptModal from "@/components/receipt/ReceiptModal";
+import { useAuth } from "@/components/AuthProvider";
+import BarcodeScanner from "@/components/barcode/BarcodeScanner";
+import Link from "next/link";
 
 export default function POSPage() {
+  const { profile, logout } = useAuth();
+
   // Data
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -28,6 +34,14 @@ export default function POSPage() {
   const [variantProduct, setVariantProduct] = useState<Product | null>(null);
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
+  const [showScanner, setShowScanner] = useState(false);
+  const [receiptData, setReceiptData] = useState<{
+    orderId: string;
+    items: CartItem[];
+    total: number;
+    paymentMethod: "cash" | "transfer";
+    date: string;
+  } | null>(null);
 
   // Fetch data from Supabase
   useEffect(() => {
@@ -120,6 +134,26 @@ export default function POSPage() {
     []
   );
 
+  // Handle barcode scan
+  const handleBarcodeScan = useCallback(
+    (code: string) => {
+      setShowScanner(false);
+      // Find variant by SKU
+      for (const product of products) {
+        const variant = product.variants?.find(
+          (v) => v.sku.toLowerCase() === code.toLowerCase()
+        );
+        if (variant) {
+          addVariantToCart(product, variant);
+          return;
+        }
+      }
+      // If not found, put it in the search bar
+      setSearchQuery(code);
+    },
+    [products]
+  );
+
   // Add manual item
   const addManualItem = useCallback((name: string, price: number) => {
     setCartItems((prev) => [
@@ -195,19 +229,28 @@ export default function POSPage() {
       // Deduct stock for non-manual items
       for (const item of cartItems) {
         if (item.variant_id) {
-          await supabase.rpc("decrement_stock", {
+          const { error: stockErr } = await supabase.rpc("decrement_stock", {
             vid: item.variant_id,
             qty: item.quantity,
           });
+          if (stockErr) {
+            console.error("Stock deduction error:", stockErr);
+          }
         }
       }
+
+      // Show receipt
+      setReceiptData({
+        orderId: order.id,
+        items: [...cartItems],
+        total,
+        paymentMethod: method,
+        date: order.created_at,
+      });
 
       // Clear cart
       setCartItems([]);
       setShowPayment(false);
-      alert(
-        `บันทึกการขายสำเร็จ!\nยอดรวม: ฿${total.toLocaleString()}\nชำระด้วย: ${method === "cash" ? "เงินสด" : "โอนเงิน"}`
-      );
     },
     [cartItems]
   );
@@ -222,9 +265,28 @@ export default function POSPage() {
       {/* Left Panel - Product Selection */}
       <div className="flex flex-[3] flex-col overflow-hidden border-r border-gray-200 bg-gray-50">
         {/* Header */}
-        <div className="border-b border-gray-200 bg-white px-4 py-3">
-          <h1 className="text-xl font-bold text-gray-900">JRPOS</h1>
-          <p className="text-xs text-gray-500">ระบบขายหน้าร้าน</p>
+        <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3">
+          <div>
+            <h1 className="text-xl font-bold text-gray-900">JRPOS</h1>
+            <p className="text-xs text-gray-500">ระบบขายหน้าร้าน</p>
+          </div>
+          <div className="flex items-center gap-3">
+            {profile && (
+              <span className="text-xs text-gray-500">{profile.display_name}</span>
+            )}
+            <Link
+              href="/admin"
+              className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-200"
+            >
+              จัดการ
+            </Link>
+            <button
+              onClick={logout}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50"
+            >
+              ออก
+            </button>
+          </div>
         </div>
 
         {/* Search & Manual Entry */}
@@ -233,6 +295,7 @@ export default function POSPage() {
             value={searchQuery}
             onChange={setSearchQuery}
             onManualEntry={() => setShowManualEntry(true)}
+            onScan={() => setShowScanner(true)}
           />
         </div>
 
@@ -291,6 +354,24 @@ export default function POSPage() {
           total={cartTotal}
           onConfirm={handleCheckout}
           onClose={() => setShowPayment(false)}
+        />
+      )}
+
+      {showScanner && (
+        <BarcodeScanner
+          onScan={handleBarcodeScan}
+          onClose={() => setShowScanner(false)}
+        />
+      )}
+
+      {receiptData && (
+        <ReceiptModal
+          orderId={receiptData.orderId}
+          items={receiptData.items}
+          total={receiptData.total}
+          paymentMethod={receiptData.paymentMethod}
+          date={receiptData.date}
+          onClose={() => setReceiptData(null)}
         />
       )}
     </div>

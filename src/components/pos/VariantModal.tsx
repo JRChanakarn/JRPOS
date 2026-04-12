@@ -35,12 +35,7 @@ export default function VariantModal({ product, onSelect, onClose }: Props) {
               <button
                 key={v.id}
                 onClick={() => onSelect(v)}
-                disabled={v.stock <= 0}
-                className={`flex w-full items-center justify-between rounded-lg border p-3 text-left transition ${
-                  v.stock <= 0
-                    ? "cursor-not-allowed border-gray-200 bg-gray-50 text-gray-400"
-                    : "border-gray-200 hover:border-indigo-300 hover:bg-indigo-50"
-                }`}
+                className="flex w-full items-center justify-between rounded-lg border border-gray-200 p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50"
               >
                 <div>
                   <p className="text-sm font-medium text-gray-900">{label}</p>
@@ -50,8 +45,8 @@ export default function VariantModal({ product, onSelect, onClose }: Props) {
                   <p className="text-sm font-semibold text-indigo-600">
                     ฿{v.price.toLocaleString()}
                   </p>
-                  <p className={`text-xs ${v.stock <= 0 ? "text-red-500" : "text-gray-500"}`}>
-                    {v.stock <= 0 ? "หมด" : `เหลือ ${v.stock}`}
+                  <p className={`text-xs ${v.stock <= 0 ? "text-red-500" : v.stock <= 5 ? "text-amber-500" : "text-gray-500"}`}>
+                    {v.stock <= 0 ? `หมด (${v.stock})` : `เหลือ ${v.stock}`}
                   </p>
                 </div>
               </button>
