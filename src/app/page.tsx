@@ -1,0 +1,298 @@
+"use client";
+
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { supabase } from "@/lib/supabase";
+import { Category, Product, ProductVariant, CartItem } from "@/types";
+import CategoryTabs from "@/components/pos/CategoryTabs";
+import ProductGrid from "@/components/pos/ProductGrid";
+import SearchBar from "@/components/pos/SearchBar";
+import VariantModal from "@/components/pos/VariantModal";
+import ManualEntryModal from "@/components/pos/ManualEntryModal";
+import Cart from "@/components/pos/Cart";
+import PaymentModal from "@/components/pos/PaymentModal";
+
+export default function POSPage() {
+  // Data
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Filters
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Cart
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+
+  // Modals
+  const [variantProduct, setVariantProduct] = useState<Product | null>(null);
+  const [showManualEntry, setShowManualEntry] = useState(false);
+  const [showPayment, setShowPayment] = useState(false);
+
+  // Fetch data from Supabase
+  useEffect(() => {
+    async function fetchData() {
+      setLoading(true);
+      const [catRes, prodRes] = await Promise.all([
+        supabase.from("categories").select("*").order("name"),
+        supabase
+          .from("products")
+          .select("*, variants:product_variants(*)")
+          .order("name"),
+      ]);
+
+      if (catRes.data) setCategories(catRes.data);
+      if (prodRes.data) {
+        setProducts(
+          prodRes.data.map((p: Record<string, unknown>) => ({
+            ...p,
+            variants: p.variants as ProductVariant[],
+          })) as Product[]
+        );
+      }
+      setLoading(false);
+    }
+    fetchData();
+  }, []);
+
+  // Filter products
+  const filteredProducts = useMemo(() => {
+    let result = products;
+
+    if (selectedCategory) {
+      result = result.filter((p) => p.category_id === selectedCategory);
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      result = result.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.variants?.some((v) => v.sku.toLowerCase().includes(q))
+      );
+    }
+
+    return result;
+  }, [products, selectedCategory, searchQuery]);
+
+  // Handle product click
+  const handleProductClick = useCallback((product: Product) => {
+    const variants = product.variants || [];
+
+    if (variants.length === 0) return;
+
+    if (variants.length === 1) {
+      addVariantToCart(product, variants[0]);
+    } else {
+      setVariantProduct(product);
+    }
+  }, []);
+
+  // Add variant to cart
+  const addVariantToCart = useCallback(
+    (product: Product, variant: ProductVariant) => {
+      setCartItems((prev) => {
+        const existing = prev.find((item) => item.variant_id === variant.id);
+        if (existing) {
+          return prev.map((item) =>
+            item.variant_id === variant.id
+              ? { ...item, quantity: item.quantity + 1 }
+              : item
+          );
+        }
+
+        const label = [variant.size, variant.color].filter(Boolean).join(" / ");
+        return [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            variant_id: variant.id,
+            product_name: product.name,
+            variant_label: label || null,
+            price: variant.price,
+            quantity: 1,
+            is_manual: false,
+          },
+        ];
+      });
+      setVariantProduct(null);
+    },
+    []
+  );
+
+  // Add manual item
+  const addManualItem = useCallback((name: string, price: number) => {
+    setCartItems((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        variant_id: null,
+        product_name: name,
+        variant_label: null,
+        price,
+        quantity: 1,
+        is_manual: true,
+      },
+    ]);
+  }, []);
+
+  // Update quantity
+  const updateQuantity = useCallback((id: string, qty: number) => {
+    if (qty <= 0) {
+      setCartItems((prev) => prev.filter((item) => item.id !== id));
+    } else {
+      setCartItems((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, quantity: qty } : item))
+      );
+    }
+  }, []);
+
+  // Remove item
+  const removeItem = useCallback((id: string) => {
+    setCartItems((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  // Checkout
+  const handleCheckout = useCallback(
+    async (method: "cash" | "transfer") => {
+      const total = cartItems.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0
+      );
+
+      // Create order
+      const { data: order, error: orderError } = await supabase
+        .from("orders")
+        .insert({ total, payment_method: method })
+        .select()
+        .single();
+
+      if (orderError || !order) {
+        alert("เกิดข้อผิดพลาดในการบันทึกออเดอร์");
+        return;
+      }
+
+      // Create order items
+      const orderItems = cartItems.map((item) => ({
+        order_id: order.id,
+        variant_id: item.variant_id,
+        product_name: item.product_name,
+        variant_label: item.variant_label,
+        price: item.price,
+        quantity: item.quantity,
+        is_manual: item.is_manual,
+      }));
+
+      const { error: itemsError } = await supabase
+        .from("order_items")
+        .insert(orderItems);
+
+      if (itemsError) {
+        alert("เกิดข้อผิดพลาดในการบันทึกรายการสินค้า");
+        return;
+      }
+
+      // Deduct stock for non-manual items
+      for (const item of cartItems) {
+        if (item.variant_id) {
+          await supabase.rpc("decrement_stock", {
+            vid: item.variant_id,
+            qty: item.quantity,
+          });
+        }
+      }
+
+      // Clear cart
+      setCartItems([]);
+      setShowPayment(false);
+      alert(
+        `บันทึกการขายสำเร็จ!\nยอดรวม: ฿${total.toLocaleString()}\nชำระด้วย: ${method === "cash" ? "เงินสด" : "โอนเงิน"}`
+      );
+    },
+    [cartItems]
+  );
+
+  const cartTotal = cartItems.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  );
+
+  return (
+    <div className="flex h-screen">
+      {/* Left Panel - Product Selection */}
+      <div className="flex flex-[3] flex-col overflow-hidden border-r border-gray-200 bg-gray-50">
+        {/* Header */}
+        <div className="border-b border-gray-200 bg-white px-4 py-3">
+          <h1 className="text-xl font-bold text-gray-900">JRPOS</h1>
+          <p className="text-xs text-gray-500">ระบบขายหน้าร้าน</p>
+        </div>
+
+        {/* Search & Manual Entry */}
+        <div className="border-b border-gray-200 bg-white px-4 py-3">
+          <SearchBar
+            value={searchQuery}
+            onChange={setSearchQuery}
+            onManualEntry={() => setShowManualEntry(true)}
+          />
+        </div>
+
+        {/* Category Tabs */}
+        <div className="border-b border-gray-200 bg-white px-4 py-3">
+          <CategoryTabs
+            categories={categories}
+            selected={selectedCategory}
+            onSelect={setSelectedCategory}
+          />
+        </div>
+
+        {/* Product Grid */}
+        <div className="flex-1 overflow-y-auto p-4">
+          {loading ? (
+            <div className="flex h-full items-center justify-center text-gray-400">
+              กำลังโหลดสินค้า...
+            </div>
+          ) : (
+            <ProductGrid
+              products={filteredProducts}
+              onSelect={handleProductClick}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Right Panel - Cart */}
+      <div className="flex w-[380px] shrink-0 flex-col bg-white">
+        <Cart
+          items={cartItems}
+          onUpdateQty={updateQuantity}
+          onRemove={removeItem}
+          onCheckout={() => setShowPayment(true)}
+        />
+      </div>
+
+      {/* Modals */}
+      {variantProduct && (
+        <VariantModal
+          product={variantProduct}
+          onSelect={(v) => addVariantToCart(variantProduct, v)}
+          onClose={() => setVariantProduct(null)}
+        />
+      )}
+
+      {showManualEntry && (
+        <ManualEntryModal
+          onAdd={addManualItem}
+          onClose={() => setShowManualEntry(false)}
+        />
+      )}
+
+      {showPayment && (
+        <PaymentModal
+          total={cartTotal}
+          onConfirm={handleCheckout}
+          onClose={() => setShowPayment(false)}
+        />
+      )}
+    </div>
+  );
+}
