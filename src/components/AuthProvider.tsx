@@ -71,8 +71,14 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!user && !isPublicPath) {
       router.replace("/login");
+      return;
     }
-  }, [user, loading, pathname, router]);
+
+    // Block cashier from accessing admin routes
+    if (user && profile && pathname.startsWith("/admin") && profile.role !== "admin") {
+      router.replace("/");
+    }
+  }, [user, profile, loading, pathname, router]);
 
   const fetchProfile = async (userId: string) => {
     const { data } = await supabase
