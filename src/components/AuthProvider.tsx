@@ -74,8 +74,8 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Block cashier from accessing admin routes
-    if (user && profile && pathname.startsWith("/admin") && profile.role !== "admin") {
+    // Deny-by-default: block /admin until profile confirms admin role
+    if (user && pathname.startsWith("/admin") && profile?.role !== "admin") {
       router.replace("/");
     }
   }, [user, profile, loading, pathname, router]);

@@ -17,10 +17,13 @@ function PromptPayQR({ amount }: { amount: number }) {
 
   useEffect(() => {
     if (!PROMPTPAY_ID) return;
+    setDataUrl("");
+    let cancelled = false;
     const payload = generatePayload(PROMPTPAY_ID, { amount });
     QRCode.toDataURL(payload, { width: 220, margin: 2 })
-      .then(setDataUrl)
+      .then((url) => { if (!cancelled) setDataUrl(url); })
       .catch(console.error);
+    return () => { cancelled = true; };
   }, [amount]);
 
   if (!PROMPTPAY_ID) {
@@ -182,7 +185,8 @@ export default function PaymentModal({ total, onConfirm, onClose }: Props) {
 
               <button
                 onClick={handleConfirm}
-                className="w-full rounded-xl bg-blue-600 py-3.5 font-semibold text-white transition hover:bg-blue-700"
+                disabled={!PROMPTPAY_ID}
+                className="w-full rounded-xl bg-blue-600 py-3.5 font-semibold text-white transition hover:bg-blue-700 disabled:opacity-40"
               >
                 ✅ ยืนยันรับโอนแล้ว
               </button>

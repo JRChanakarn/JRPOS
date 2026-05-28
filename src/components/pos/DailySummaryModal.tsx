@@ -17,18 +17,26 @@ interface Props {
 export default function DailySummaryModal({ onClose }: Props) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
+    const end = new Date();
+    end.setHours(23, 59, 59, 999);
 
     supabase
       .from("orders")
       .select("id, total, payment_method, created_at")
       .gte("created_at", start.toISOString())
+      .lte("created_at", end.toISOString())
       .order("created_at")
-      .then(({ data }) => {
-        if (data) setOrders(data as Order[]);
+      .then(({ data, error }) => {
+        if (error) {
+          setFetchError("โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่");
+        } else if (data) {
+          setOrders(data as Order[]);
+        }
         setLoading(false);
       });
   }, []);
@@ -106,6 +114,8 @@ export default function DailySummaryModal({ onClose }: Props) {
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
           {loading ? (
             <p className="text-center text-sm text-gray-400 py-8">กำลังโหลด...</p>
+          ) : fetchError ? (
+            <p className="text-center text-sm text-red-500 py-8">{fetchError}</p>
           ) : (
             <>
               {/* Stats */}
