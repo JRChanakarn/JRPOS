@@ -10,6 +10,7 @@ import VariantModal from "@/components/pos/VariantModal";
 import ManualEntryModal from "@/components/pos/ManualEntryModal";
 import Cart from "@/components/pos/Cart";
 import PaymentModal from "@/components/pos/PaymentModal";
+import DailySummaryModal from "@/components/pos/DailySummaryModal";
 import ReceiptModal from "@/components/receipt/ReceiptModal";
 import { useAuth } from "@/components/AuthProvider";
 import BarcodeScanner from "@/components/barcode/BarcodeScanner";
@@ -35,6 +36,7 @@ export default function POSPage() {
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
+  const [showDailySummary, setShowDailySummary] = useState(false);
   const [receiptData, setReceiptData] = useState<{
     orderId: string;
     items: CartItem[];
@@ -274,12 +276,22 @@ export default function POSPage() {
             {profile && (
               <span className="text-xs text-gray-500">{profile.display_name}</span>
             )}
-            <Link
-              href="/admin"
-              className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-200"
-            >
-              จัดการ
-            </Link>
+            {profile?.role === "admin" && (
+              <button
+                onClick={() => setShowDailySummary(true)}
+                className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-100"
+              >
+                ปิดยอด
+              </button>
+            )}
+            {profile?.role === "admin" && (
+              <Link
+                href="/admin"
+                className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-200"
+              >
+                จัดการ
+              </Link>
+            )}
             <button
               onClick={logout}
               className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50"
@@ -362,6 +374,10 @@ export default function POSPage() {
           onScan={handleBarcodeScan}
           onClose={() => setShowScanner(false)}
         />
+      )}
+
+      {showDailySummary && (
+        <DailySummaryModal onClose={() => setShowDailySummary(false)} />
       )}
 
       {receiptData && (
