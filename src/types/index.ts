@@ -63,17 +63,3 @@ export interface OrderItem {
   is_manual: boolean;
 }
 
-export interface Customer {
-  id: string;
-  name: string;
-  phone: string | null;
-  line_contact: string | null;
-  created_at: string;
-}
-
-export interface Tailor {
-  id: string;
-  name: string;
-  phone: string | null;
-  created_at: string;
-}
