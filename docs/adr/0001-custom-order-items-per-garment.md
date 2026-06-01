@@ -19,7 +19,7 @@ Custom Order หนึ่งใบอาจมีหลายชิ้นงา�
 
 ใช้ `custom_order_items` table แยกต่างหาก โดย measurements เก็บเป็น JSONB column
 
-```
+```text
 custom_orders        custom_order_items
 ─────────────        ──────────────────
 id                   id
