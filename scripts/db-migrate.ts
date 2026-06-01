@@ -10,7 +10,13 @@ if (!DATABASE_URL) {
 
 const sql = postgres(DATABASE_URL);
 
-const files = ["supabase/schema.sql", "supabase/functions.sql", "supabase/storage.sql", "supabase/seed.sql"];
+const files = [
+  "supabase/schema.sql",
+  "supabase/functions.sql",
+  "supabase/storage.sql",
+  "supabase/phase2-schema.sql",
+  "supabase/seed.sql",
+];
 
 async function migrate() {
   for (const file of files) {
