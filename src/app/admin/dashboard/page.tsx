@@ -16,11 +16,21 @@ interface OrderItemRow {
   price: number;
 }
 
+interface CustomOrderRow {
+  id: string;
+  total_price: number;
+  deposit: number;
+  status: string;
+  created_at: string;
+}
+
 type DateRange = "today" | "week" | "month" | "all";
 
 export default function DashboardPage() {
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItemRow[]>([]);
+  const [customOrders, setCustomOrders] = useState<CustomOrderRow[]>([]);
+  const [outstandingCustomOrders, setOutstandingCustomOrders] = useState<CustomOrderRow[]>([]);
   const [range, setRange] = useState<DateRange>("today");
   const [loading, setLoading] = useState(true);
 
@@ -28,21 +38,24 @@ export default function DashboardPage() {
     async function fetchData() {
       setLoading(true);
 
+      const now = new Date();
+      let startIso: string | null = null;
+      if (range === "today") {
+        startIso = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+      } else if (range === "week") {
+        startIso = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      } else if (range === "month") {
+        startIso = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+      }
+
+      // Regular orders
       let query = supabase
         .from("orders")
         .select("*")
         .order("created_at", { ascending: false });
 
-      const now = new Date();
-      if (range === "today") {
-        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-        query = query.gte("created_at", start);
-      } else if (range === "week") {
-        const start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-        query = query.gte("created_at", start);
-      } else if (range === "month") {
-        const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-        query = query.gte("created_at", start);
+      if (startIso) {
+        query = query.gte("created_at", startIso);
       }
 
       const { data: ordersData } = await query;
@@ -60,6 +73,26 @@ export default function DashboardPage() {
         setOrderItems([]);
       }
 
+      // Custom orders within date range (non-cancelled) — for deposit received + completed balance
+      let customQuery = supabase
+        .from("custom_orders")
+        .select("id, total_price, deposit, status, created_at")
+        .neq("status", "cancelled");
+
+      if (startIso) {
+        customQuery = customQuery.gte("created_at", startIso);
+      }
+
+      const { data: customData } = await customQuery;
+      setCustomOrders(customData || []);
+
+      // Outstanding balance: pending/in_progress/ready — no date filter
+      const { data: outstandingData } = await supabase
+        .from("custom_orders")
+        .select("id, total_price, deposit, status, created_at")
+        .in("status", ["pending", "in_progress", "ready"]);
+      setOutstandingCustomOrders(outstandingData || []);
+
       setLoading(false);
     }
     fetchData();
@@ -74,6 +107,27 @@ export default function DashboardPage() {
 
     return { totalRevenue, totalOrders, avgOrder, cashOrders, transferOrders };
   }, [orders]);
+
+  const customStats = useMemo(() => {
+    // Deposit received: sum of deposit from non-cancelled orders within date range
+    const depositReceived = customOrders.reduce((sum, o) => sum + o.deposit, 0);
+
+    // Balance received: sum of (total_price - deposit) for completed orders within date range
+    const balanceReceived = customOrders
+      .filter((o) => o.status === "completed")
+      .reduce((sum, o) => sum + (o.total_price - o.deposit), 0);
+
+    // Outstanding balance: sum of (total_price - deposit) for pending/in_progress/ready — no date filter
+    const outstandingBalance = outstandingCustomOrders.reduce(
+      (sum, o) => sum + (o.total_price - o.deposit),
+      0,
+    );
+
+    // Total custom order count (non-cancelled, within date range)
+    const totalCount = customOrders.length;
+
+    return { depositReceived, balanceReceived, outstandingBalance, totalCount };
+  }, [customOrders, outstandingCustomOrders]);
 
   const topProducts = useMemo(() => {
     const map: Record<string, { name: string; qty: number; revenue: number }> = {};
@@ -187,6 +241,35 @@ export default function DashboardPage() {
                   <span className="text-[9px] text-gray-400">{d.label}</span>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Custom Orders Revenue Section */}
+          <div className="mb-6">
+            <h2 className="mb-3 text-sm font-semibold text-gray-700">
+              งานตัด (Custom Orders)
+            </h2>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <StatCard
+                label="มัดจำรับแล้ว"
+                value={`฿${customStats.depositReceived.toLocaleString()}`}
+                color="indigo"
+              />
+              <StatCard
+                label="ยอดค้างรอรับ"
+                value={`฿${customStats.outstandingBalance.toLocaleString()}`}
+                color="amber"
+              />
+              <StatCard
+                label="Balance รับแล้ว"
+                value={`฿${customStats.balanceReceived.toLocaleString()}`}
+                color="green"
+              />
+              <StatCard
+                label="จำนวนงานตัด"
+                value={customStats.totalCount.toString()}
+                color="blue"
+              />
             </div>
           </div>
 
