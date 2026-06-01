@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
-import { Category, Product, ProductVariant, CartItem } from "@/types";
+import { Category, Product, ProductVariant, CartItem, CustomOrder } from "@/types";
 import CategoryTabs from "@/components/pos/CategoryTabs";
 import ProductGrid from "@/components/pos/ProductGrid";
 import SearchBar from "@/components/pos/SearchBar";
@@ -12,9 +12,13 @@ import Cart from "@/components/pos/Cart";
 import PaymentModal from "@/components/pos/PaymentModal";
 import DailySummaryModal from "@/components/pos/DailySummaryModal";
 import ReceiptModal from "@/components/receipt/ReceiptModal";
+import CustomOrderModal from "@/components/pos/CustomOrderModal";
+import BalancePaymentModal from "@/components/pos/BalancePaymentModal";
 import { useAuth } from "@/components/AuthProvider";
 import BarcodeScanner from "@/components/barcode/BarcodeScanner";
 import Link from "next/link";
+
+type ReadyOrder = CustomOrder & { customer: { name: string; phone: string | null } };
 
 export default function POSPage() {
   const { profile, logout } = useAuth();
@@ -37,6 +41,13 @@ export default function POSPage() {
   const [showPayment, setShowPayment] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [showDailySummary, setShowDailySummary] = useState(false);
+  const [showCustomOrder, setShowCustomOrder] = useState(false);
+  const [balanceOrder, setBalanceOrder] = useState<ReadyOrder | null>(null);
+
+  // Ready custom orders (status = 'ready')
+  const [readyOrders, setReadyOrders] = useState<ReadyOrder[]>([]);
+  const [loadingReady, setLoadingReady] = useState(true);
+
   const [receiptData, setReceiptData] = useState<{
     orderId: string;
     items: CartItem[];
@@ -44,6 +55,22 @@ export default function POSPage() {
     paymentMethod: "cash" | "transfer";
     date: string;
   } | null>(null);
+
+  // Fetch ready custom orders
+  const fetchReadyOrders = useCallback(async () => {
+    setLoadingReady(true);
+    const { data } = await supabase
+      .from("custom_orders")
+      .select("*, customer:customers(name, phone)")
+      .eq("status", "ready")
+      .order("due_date");
+    if (data) setReadyOrders(data as ReadyOrder[]);
+    setLoadingReady(false);
+  }, []);
+
+  useEffect(() => {
+    fetchReadyOrders();
+  }, [fetchReadyOrders]);
 
   // Fetch data from Supabase
   useEffect(() => {
@@ -276,6 +303,12 @@ export default function POSPage() {
             {profile && (
               <span className="text-xs text-gray-500">{profile.display_name}</span>
             )}
+            <button
+              onClick={() => setShowCustomOrder(true)}
+              className="rounded-lg bg-purple-50 px-3 py-1.5 text-xs font-medium text-purple-600 hover:bg-purple-100"
+            >
+              ✂️ สั่งตัด
+            </button>
             {profile?.role === "admin" && (
               <button
                 onClick={() => setShowDailySummary(true)}
@@ -333,6 +366,61 @@ export default function POSPage() {
             />
           )}
         </div>
+
+        {/* รับงานตัด — Ready custom orders */}
+        <div className="border-t border-gray-200 bg-white">
+          <div className="px-4 py-2 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-gray-700">รับงานตัด</h2>
+            {readyOrders.length > 0 && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
+                {readyOrders.length} รายการ
+              </span>
+            )}
+          </div>
+          {loadingReady ? (
+            <p className="px-4 pb-3 text-xs text-gray-400">กำลังโหลด...</p>
+          ) : readyOrders.length === 0 ? (
+            <p className="px-4 pb-3 text-xs text-gray-400">ไม่มีงานที่รอรับ</p>
+          ) : (
+            <ul className="max-h-40 overflow-y-auto divide-y divide-gray-100 pb-1">
+              {readyOrders.map((order) => {
+                const balance = order.total_price - order.deposit;
+                return (
+                  <li
+                    key={order.id}
+                    className="flex items-center justify-between px-4 py-2 hover:bg-amber-50"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-gray-900">
+                        {order.customer.name}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {order.customer.phone ?? "—"}
+                        {" · "}
+                        ครบ{" "}
+                        {new Date(order.due_date).toLocaleDateString("th-TH", {
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </p>
+                    </div>
+                    <div className="ml-3 flex items-center gap-2 shrink-0">
+                      <span className="text-sm font-semibold text-amber-700">
+                        ฿{balance.toLocaleString()}
+                      </span>
+                      <button
+                        onClick={() => setBalanceOrder(order)}
+                        className="rounded-lg bg-amber-500 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-600"
+                      >
+                        รับเงิน
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </div>
 
       {/* Right Panel - Cart */}
@@ -378,6 +466,24 @@ export default function POSPage() {
 
       {showDailySummary && (
         <DailySummaryModal onClose={() => setShowDailySummary(false)} />
+      )}
+
+      {showCustomOrder && (
+        <CustomOrderModal
+          onClose={() => setShowCustomOrder(false)}
+          onSuccess={() => setShowCustomOrder(false)}
+        />
+      )}
+
+      {balanceOrder && (
+        <BalancePaymentModal
+          order={balanceOrder}
+          onConfirm={(orderId) => {
+            setReadyOrders((prev) => prev.filter((o) => o.id !== orderId));
+            setBalanceOrder(null);
+          }}
+          onClose={() => setBalanceOrder(null)}
+        />
       )}
 
       {receiptData && (
