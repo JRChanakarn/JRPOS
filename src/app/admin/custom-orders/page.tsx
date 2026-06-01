@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/admin/PageHeader";
 import ConfirmModal from "@/components/admin/ConfirmModal";
+import CalendarView from "@/components/admin/CalendarView";
 import type { CustomOrderStatus, Tailor } from "@/types";
 
 interface CustomOrderRow {
@@ -67,6 +68,7 @@ export default function CustomOrdersPage() {
   const [tailors, setTailors] = useState<TailorOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"" | CustomOrderStatus>("");
+  const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
 
   // Cancel confirm
   const [cancelTarget, setCancelTarget] = useState<CustomOrderRow | null>(null);
@@ -181,37 +183,68 @@ export default function CustomOrdersPage() {
         </div>
       )}
 
-      {/* Status Filter Tabs */}
-      <div className="mb-5 flex flex-wrap gap-2">
-        {STATUS_TABS.map((tab) => (
+      {/* Status Filter Tabs + View Toggle */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {STATUS_TABS.map((tab) => (
+            <button
+              key={tab.value}
+              onClick={() => setStatusFilter(tab.value)}
+              className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+                statusFilter === tab.value
+                  ? "bg-indigo-600 text-white"
+                  : "bg-white border border-gray-300 text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              {tab.label}
+              {tab.value === "" && (
+                <span className="ml-1.5 text-xs opacity-70">({orders.length})</span>
+              )}
+              {tab.value !== "" && (
+                <span className="ml-1.5 text-xs opacity-70">
+                  ({orders.filter((o) => o.status === tab.value).length})
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* View mode toggle */}
+        <div className="flex rounded-lg border border-gray-300 overflow-hidden">
           <button
-            key={tab.value}
-            onClick={() => setStatusFilter(tab.value)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
-              statusFilter === tab.value
+            onClick={() => setViewMode("list")}
+            className={`px-3 py-1.5 text-sm font-medium transition ${
+              viewMode === "list"
                 ? "bg-indigo-600 text-white"
-                : "bg-white border border-gray-300 text-gray-600 hover:bg-gray-50"
+                : "bg-white text-gray-600 hover:bg-gray-50"
             }`}
           >
-            {tab.label}
-            {tab.value === "" && (
-              <span className="ml-1.5 text-xs opacity-70">({orders.length})</span>
-            )}
-            {tab.value !== "" && (
-              <span className="ml-1.5 text-xs opacity-70">
-                ({orders.filter((o) => o.status === tab.value).length})
-              </span>
-            )}
+            รายการ
           </button>
-        ))}
+          <button
+            onClick={() => setViewMode("calendar")}
+            className={`px-3 py-1.5 text-sm font-medium transition border-l border-gray-300 ${
+              viewMode === "calendar"
+                ? "bg-indigo-600 text-white"
+                : "bg-white text-gray-600 hover:bg-gray-50"
+            }`}
+          >
+            ปฏิทิน
+          </button>
+        </div>
       </div>
 
+      {/* Calendar View */}
+      {viewMode === "calendar" && (
+        <CalendarView orders={orders} />
+      )}
+
       {/* Table */}
-      {loading ? (
+      {viewMode === "list" && loading ? (
         <div className="py-12 text-center text-sm text-gray-400">กำลังโหลด...</div>
-      ) : filtered.length === 0 ? (
+      ) : viewMode === "list" && filtered.length === 0 ? (
         <div className="py-12 text-center text-sm text-gray-400">ไม่พบรายการ</div>
-      ) : (
+      ) : viewMode === "list" ? (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
           <table className="w-full">
             <thead className="bg-gray-50">
@@ -333,7 +366,7 @@ export default function CustomOrdersPage() {
             </tbody>
           </table>
         </div>
-      )}
+      ) : null}
 
       {/* Cancel Confirm Modal */}
       {cancelTarget && (
