@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/admin/PageHeader";
 import ConfirmModal from "@/components/admin/ConfirmModal";
+import TailorQueueView from "@/components/admin/TailorQueueView";
 import type { CustomOrderStatus, Tailor } from "@/types";
 
 interface CustomOrderRow {
@@ -67,6 +68,7 @@ export default function CustomOrdersPage() {
   const [tailors, setTailors] = useState<TailorOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"" | CustomOrderStatus>("");
+  const [viewMode, setViewMode] = useState<"list" | "queue">("list");
 
   // Cancel confirm
   const [cancelTarget, setCancelTarget] = useState<CustomOrderRow | null>(null);
@@ -122,9 +124,12 @@ export default function CustomOrdersPage() {
     fetchOrders();
   };
 
-  // Toggle urgent
-  const handleToggleUrgent = async (order: CustomOrderRow) => {
-    const { error } = await supabase.from("custom_orders").update({ is_urgent: !order.is_urgent }).eq("id", order.id);
+  // Toggle urgent — accepts either (CustomOrderRow) from the list view
+  // or (orderId: string, current: boolean) from TailorQueueView
+  const handleToggleUrgent = async (orderOrId: CustomOrderRow | string, current?: boolean) => {
+    const id = typeof orderOrId === "string" ? orderOrId : orderOrId.id;
+    const newValue = typeof orderOrId === "string" ? !current : !orderOrId.is_urgent;
+    const { error } = await supabase.from("custom_orders").update({ is_urgent: newValue }).eq("id", id);
     if (error) { setMutateError("อัปเดตสถานะด่วนไม่สำเร็จ"); return; }
     fetchOrders();
   };
@@ -181,33 +186,70 @@ export default function CustomOrdersPage() {
         </div>
       )}
 
-      {/* Status Filter Tabs */}
-      <div className="mb-5 flex flex-wrap gap-2">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.value}
-            onClick={() => setStatusFilter(tab.value)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
-              statusFilter === tab.value
-                ? "bg-indigo-600 text-white"
-                : "bg-white border border-gray-300 text-gray-600 hover:bg-gray-50"
-            }`}
-          >
-            {tab.label}
-            {tab.value === "" && (
-              <span className="ml-1.5 text-xs opacity-70">({orders.length})</span>
-            )}
-            {tab.value !== "" && (
-              <span className="ml-1.5 text-xs opacity-70">
-                ({orders.filter((o) => o.status === tab.value).length})
-              </span>
-            )}
-          </button>
-        ))}
+      {/* View mode toggle + Status Filter Tabs */}
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        {/* View toggle */}
+        <button
+          onClick={() => setViewMode("list")}
+          className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+            viewMode === "list"
+              ? "bg-indigo-600 text-white"
+              : "border border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+          }`}
+        >
+          รายการ
+        </button>
+        <button
+          onClick={() => setViewMode("queue")}
+          className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+            viewMode === "queue"
+              ? "bg-indigo-600 text-white"
+              : "border border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+          }`}
+        >
+          คิวช่าง
+        </button>
+
+        {/* Status filter tabs (list mode only) */}
+        {viewMode === "list" && (
+          <>
+            <span className="mx-1 h-5 w-px bg-gray-300" />
+            {STATUS_TABS.map((tab) => (
+              <button
+                key={tab.value}
+                onClick={() => setStatusFilter(tab.value)}
+                className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+                  statusFilter === tab.value
+                    ? "bg-indigo-600 text-white"
+                    : "bg-white border border-gray-300 text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                {tab.label}
+                {tab.value === "" && (
+                  <span className="ml-1.5 text-xs opacity-70">({orders.length})</span>
+                )}
+                {tab.value !== "" && (
+                  <span className="ml-1.5 text-xs opacity-70">
+                    ({orders.filter((o) => o.status === tab.value).length})
+                  </span>
+                )}
+              </button>
+            ))}
+          </>
+        )}
       </div>
 
-      {/* Table */}
-      {loading ? (
+      {/* Queue view */}
+      {viewMode === "queue" && !loading && (
+        <TailorQueueView
+          tailors={tailors}
+          orders={orders.filter((o) => o.status === "pending" || o.status === "in_progress")}
+          onToggleUrgent={(orderId, current) => handleToggleUrgent(orderId, current)}
+        />
+      )}
+
+      {/* Table (list mode only) */}
+      {viewMode === "list" && (loading ? (
         <div className="py-12 text-center text-sm text-gray-400">กำลังโหลด...</div>
       ) : filtered.length === 0 ? (
         <div className="py-12 text-center text-sm text-gray-400">ไม่พบรายการ</div>
@@ -333,7 +375,7 @@ export default function CustomOrdersPage() {
             </tbody>
           </table>
         </div>
-      )}
+      ))}
 
       {/* Cancel Confirm Modal */}
       {cancelTarget && (
