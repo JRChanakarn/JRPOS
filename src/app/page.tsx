@@ -12,6 +12,7 @@ import Cart from "@/components/pos/Cart";
 import PaymentModal from "@/components/pos/PaymentModal";
 import DailySummaryModal from "@/components/pos/DailySummaryModal";
 import ReceiptModal from "@/components/receipt/ReceiptModal";
+import CustomOrderModal from "@/components/pos/CustomOrderModal";
 import { useAuth } from "@/components/AuthProvider";
 import BarcodeScanner from "@/components/barcode/BarcodeScanner";
 import Link from "next/link";
@@ -37,6 +38,7 @@ export default function POSPage() {
   const [showPayment, setShowPayment] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [showDailySummary, setShowDailySummary] = useState(false);
+  const [showCustomOrder, setShowCustomOrder] = useState(false);
   const [receiptData, setReceiptData] = useState<{
     orderId: string;
     items: CartItem[];
@@ -276,6 +278,12 @@ export default function POSPage() {
             {profile && (
               <span className="text-xs text-gray-500">{profile.display_name}</span>
             )}
+            <button
+              onClick={() => setShowCustomOrder(true)}
+              className="rounded-lg bg-purple-50 px-3 py-1.5 text-xs font-medium text-purple-600 hover:bg-purple-100"
+            >
+              ✂️ สั่งตัด
+            </button>
             {profile?.role === "admin" && (
               <button
                 onClick={() => setShowDailySummary(true)}
@@ -378,6 +386,13 @@ export default function POSPage() {
 
       {showDailySummary && (
         <DailySummaryModal onClose={() => setShowDailySummary(false)} />
+      )}
+
+      {showCustomOrder && (
+        <CustomOrderModal
+          onClose={() => setShowCustomOrder(false)}
+          onSuccess={() => setShowCustomOrder(false)}
+        />
       )}
 
       {receiptData && (
