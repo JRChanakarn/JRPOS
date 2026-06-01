@@ -4,7 +4,11 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/admin/PageHeader";
 import ConfirmModal from "@/components/admin/ConfirmModal";
+import TailorQueueView from "@/components/admin/TailorQueueView";
+import CalendarView from "@/components/admin/CalendarView";
 import type { CustomOrderStatus, Tailor } from "@/types";
+
+type ViewMode = "list" | "queue" | "calendar";
 
 interface CustomOrderRow {
   id: string;
@@ -67,6 +71,7 @@ export default function CustomOrdersPage() {
   const [tailors, setTailors] = useState<TailorOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"" | CustomOrderStatus>("");
+  const [viewMode, setViewMode] = useState<ViewMode>("list");
 
   // Cancel confirm
   const [cancelTarget, setCancelTarget] = useState<CustomOrderRow | null>(null);
@@ -119,6 +124,12 @@ export default function CustomOrdersPage() {
     setCancelling(false);
     if (error) { setMutateError("ยกเลิกออเดอร์ไม่สำเร็จ กรุณาลองใหม่"); setCancelTarget(null); return; }
     setCancelTarget(null);
+    fetchOrders();
+  };
+
+  const handleToggleUrgentById = async (orderId: string, current: boolean) => {
+    const { error } = await supabase.from("custom_orders").update({ is_urgent: !current }).eq("id", orderId);
+    if (error) { setMutateError("อัปเดตสถานะด่วนไม่สำเร็จ"); return; }
     fetchOrders();
   };
 
@@ -181,7 +192,26 @@ export default function CustomOrdersPage() {
         </div>
       )}
 
-      {/* Status Filter Tabs */}
+      {/* View Mode Toggle */}
+      <div className="mb-4 flex gap-1 rounded-lg bg-gray-100 p-1 w-fit">
+        {([["list", "รายการ"], ["queue", "คิวช่าง"], ["calendar", "ปฏิทิน"]] as [ViewMode, string][]).map(([mode, label]) => (
+          <button key={mode} onClick={() => setViewMode(mode)}
+            className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${
+              viewMode === mode ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+            }`}>{label}</button>
+        ))}
+      </div>
+
+      {viewMode === "calendar" && <CalendarView orders={orders} />}
+      {viewMode === "queue" && (
+        <TailorQueueView
+          tailors={tailors}
+          orders={orders.filter((o) => o.status === "pending" || o.status === "in_progress")}
+          onToggleUrgent={handleToggleUrgentById}
+        />
+      )}
+
+      {viewMode === "list" && (<>
       <div className="mb-5 flex flex-wrap gap-2">
         {STATUS_TABS.map((tab) => (
           <button
@@ -334,6 +364,8 @@ export default function CustomOrdersPage() {
           </table>
         </div>
       )}
+
+      </>)}
 
       {/* Cancel Confirm Modal */}
       {cancelTarget && (
