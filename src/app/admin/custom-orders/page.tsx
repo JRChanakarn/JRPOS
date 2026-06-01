@@ -4,17 +4,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/admin/PageHeader";
 import ConfirmModal from "@/components/admin/ConfirmModal";
-
-type CustomOrderStatus = "pending" | "in_progress" | "ready" | "completed" | "cancelled";
-
-interface CustomerInfo {
-  name: string;
-  phone: string;
-}
-
-interface TailorInfo {
-  name: string;
-}
+import type { CustomOrderStatus, Tailor } from "@/types";
 
 interface CustomOrderRow {
   id: string;
@@ -23,18 +13,15 @@ interface CustomOrderRow {
   status: CustomOrderStatus;
   total_price: number;
   deposit: number;
-  due_date: string | null;
+  due_date: string;
   notes: string | null;
   is_urgent: boolean;
   created_at: string;
-  customer: CustomerInfo | null;
-  tailor: TailorInfo | null;
+  customer: { name: string; phone: string | null } | null;
+  tailor: { name: string } | null;
 }
 
-interface TailorOption {
-  id: string;
-  name: string;
-}
+type TailorOption = Pick<Tailor, "id" | "name">;
 
 const STATUS_TABS: { value: "" | CustomOrderStatus; label: string }[] = [
   { value: "", label: "ทั้งหมด" },
@@ -111,13 +98,16 @@ export default function CustomOrdersPage() {
     fetchTailors();
   }, []);
 
+  const [mutateError, setMutateError] = useState("");
+
   // Status change
   const handleStatusChange = async (order: CustomOrderRow, newStatus: CustomOrderStatus) => {
     if (newStatus === "cancelled") {
       setCancelTarget(order);
       return;
     }
-    await supabase.from("custom_orders").update({ status: newStatus }).eq("id", order.id);
+    const { error } = await supabase.from("custom_orders").update({ status: newStatus }).eq("id", order.id);
+    if (error) { setMutateError("เปลี่ยนสถานะไม่สำเร็จ กรุณาลองใหม่"); return; }
     fetchOrders();
   };
 
@@ -125,15 +115,17 @@ export default function CustomOrdersPage() {
   const handleConfirmCancel = async () => {
     if (!cancelTarget) return;
     setCancelling(true);
-    await supabase.from("custom_orders").update({ status: "cancelled" }).eq("id", cancelTarget.id);
+    const { error } = await supabase.from("custom_orders").update({ status: "cancelled" }).eq("id", cancelTarget.id);
     setCancelling(false);
+    if (error) { setMutateError("ยกเลิกออเดอร์ไม่สำเร็จ กรุณาลองใหม่"); setCancelTarget(null); return; }
     setCancelTarget(null);
     fetchOrders();
   };
 
   // Toggle urgent
   const handleToggleUrgent = async (order: CustomOrderRow) => {
-    await supabase.from("custom_orders").update({ is_urgent: !order.is_urgent }).eq("id", order.id);
+    const { error } = await supabase.from("custom_orders").update({ is_urgent: !order.is_urgent }).eq("id", order.id);
+    if (error) { setMutateError("อัปเดตสถานะด่วนไม่สำเร็จ"); return; }
     fetchOrders();
   };
 
@@ -152,7 +144,7 @@ export default function CustomOrdersPage() {
   const handleSaveEdit = async () => {
     if (!editTarget) return;
     setSaving(true);
-    await supabase
+    const { error } = await supabase
       .from("custom_orders")
       .update({
         tailor_id: editForm.tailor_id || null,
@@ -162,6 +154,7 @@ export default function CustomOrdersPage() {
       })
       .eq("id", editTarget.id);
     setSaving(false);
+    if (error) { setMutateError("บันทึกไม่สำเร็จ กรุณาลองใหม่"); return; }
     setEditTarget(null);
     fetchOrders();
   };
@@ -180,6 +173,13 @@ export default function CustomOrdersPage() {
   return (
     <div>
       <PageHeader title="งานตัด (Custom Orders)" />
+
+      {mutateError && (
+        <div className="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {mutateError}
+          <button onClick={() => setMutateError("")} className="ml-2 font-medium underline">ปิด</button>
+        </div>
+      )}
 
       {/* Status Filter Tabs */}
       <div className="mb-5 flex flex-wrap gap-2">
