@@ -62,3 +62,12 @@ export interface OrderItem {
   quantity: number;
   is_manual: boolean;
 }
+
+export type CustomOrderStatus = "pending" | "in_progress" | "ready" | "completed" | "cancelled";
+
+export interface Tailor {
+  id: string;
+  name: string;
+  phone: string | null;
+  created_at: string;
+}
